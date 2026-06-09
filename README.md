@@ -1,4 +1,4 @@
-# 🚀 SimuTherm: End-to-End Live IoT Climate Dashboard
+# 🚀 Thermonet: End-to-End Live IoT Climate Dashboard
 
 
 A fully simulated, end-to-end IoT pipeline that streams live temperature and humidity data from a virtual microcontroller in the Wokwi simulator via a Telnet/RFC2217 serial network bridge straight into an interactive Python analytical dashboard.

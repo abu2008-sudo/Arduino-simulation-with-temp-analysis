@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>IoT Sensor Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e0e0e0;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: #ffffff;
+      margin-bottom: 20px;
+      letter-spacing: 0.5px;
+    }
+
+    .cards {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      flex: 1;
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 10px;
+      padding: 16px 20px;
+    }
+
+    .card .label {
+      font-size: 0.75rem;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+
+    .card .value {
+      font-size: 2rem;
+      font-weight: 700;
+    }
+
+    .card.temp .value  { color: #ff6b6b; }
+    .card.humid .value { color: #4ecdc4; }
+
+    .card .sub {
+      font-size: 0.78rem;
+      color: #666;
+      margin-top: 4px;
+    }
+
+    .chart-box {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .chart-box h2 {
+      font-size: 0.85rem;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 16px;
+    }
+
+    canvas { width: 100% !important; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status {
+      font-size: 0.8rem;
+      color: #555;
+    }
+
+    .status.live { color: #4ecdc4; }
+
+    button {
+      background: #2a2d3a;
+      color: #e0e0e0;
+      border: 1px solid #3a3d4a;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    button:hover { background: #3a3d4a; }
+
+    #count {
+      font-size: 0.8rem;
+      color: #666;
+      margin-left: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>IoT Sensor Dashboard</h1>
+
+  <div class="cards">
+    <div class="card temp">
+      <div class="label">Temperature</div>
+      <div class="value" id="cur-temp">--</div>
+      <div class="sub" id="sub-temp">waiting for data...</div>
+    </div>
+    <div class="card humid">
+      <div class="label">Humidity</div>
+      <div class="value" id="cur-humid">--</div>
+      <div class="sub" id="sub-humid">waiting for data...</div>
+    </div>
+  </div>
+
+  <div class="chart-box">
+    <h2>Live Readings</h2>
+    <canvas id="chart" height="100"></canvas>
+  </div>
+
+  <div class="toolbar">
+    <span class="status" id="status">⬤ Connecting...</span>
+    <button onclick="downloadCSV()">Download CSV</button>
+    <button onclick="clearChart()">Clear</button>
+    <span id="count">0 samples</span>
+  </div>
+
+  <script>
+    const MAX_POINTS = 50;
+
+    const ctx = document.getElementById("chart").getContext("2d");
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Temperature (°C)",
+            data: [],
+            borderColor: "#ff6b6b",
+            backgroundColor: "rgba(255,107,107,0.08)",
+            tension: 0.4,
+            pointRadius: 3,
+            fill: true,
+          },
+          {
+            label: "Humidity (%)",
+            data: [],
+            borderColor: "#4ecdc4",
+            backgroundColor: "rgba(78,205,196,0.08)",
+            tension: 0.4,
+            pointRadius: 3,
+            fill: true,
+          }
+        ]
+      },
+      options: {
+        animation: false,
+        responsive: true,
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: "#aaa", font: { size: 12 } } } },
+        scales: {
+          x: { ticks: { color: "#555", maxTicksLimit: 8 }, grid: { color: "#1e2030" } },
+          y: { ticks: { color: "#555" }, grid: { color: "#1e2030" } }
+        }
+      }
+    });
+
+    let sampleCount = 0;
+    let temps = [], humids = [];
+
+    function pushReading(entry) {
+      const time = entry.time.split(" ")[1];   // show only HH:MM:SS
+      chart.data.labels.push(time);
+      chart.data.datasets[0].data.push(entry.temp);
+      chart.data.datasets[1].data.push(entry.humidity);
+
+      if (chart.data.labels.length > MAX_POINTS) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+        chart.data.datasets[1].data.shift();
+      }
+
+      chart.update();
+
+      temps.push(entry.temp);
+      humids.push(entry.humidity);
+      sampleCount++;
+
+      // update cards
+      document.getElementById("cur-temp").textContent  = entry.temp + "°C";
+      document.getElementById("cur-humid").textContent = entry.humidity + "%";
+
+      const avgT = (temps.reduce((a,b)=>a+b,0)/temps.length).toFixed(2);
+      const avgH = (humids.reduce((a,b)=>a+b,0)/humids.length).toFixed(2);
+      document.getElementById("sub-temp").textContent  = `avg ${avgT}°C | max ${Math.max(...temps)}°C | min ${Math.min(...temps)}°C`;
+      document.getElementById("sub-humid").textContent = `avg ${avgH}% | max ${Math.max(...humids)}% | min ${Math.min(...humids)}%`;
+      document.getElementById("count").textContent = `${sampleCount} samples`;
+    }
+
+    // load existing data first
+    fetch("/data")
+      .then(r => r.json())
+      .then(data => { data.forEach(pushReading); });
+
+    // subscribe to live stream
+    const evtSource = new EventSource("/stream");
+    evtSource.onopen    = () => { document.getElementById("status").textContent = "⬤ Live"; document.getElementById("status").className = "status live"; };
+    evtSource.onerror   = () => { document.getElementById("status").textContent = "⬤ Disconnected"; document.getElementById("status").className = "status"; };
+    evtSource.onmessage = (e) => { pushReading(JSON.parse(e.data)); };
+
+    function downloadCSV() { window.location.href = "/download"; }
+
+    function clearChart() {
+      chart.data.labels = [];
+      chart.data.datasets[0].data = [];
+      chart.data.datasets[1].data = [];
+      chart.update();
+      temps = []; humids = []; sampleCount = 0;
+      document.getElementById("count").textContent = "0 samples";
+    }
+  </script>
+
+</body>
+</html>
